@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniOS - نظام تشغيل مصغر</title>
+    <style>
+        /* إعدادات التصميم العامة والخطوط */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #0d1117;
+            color: #c9d1d9;
+            font-family: 'Courier New', Courier, monospace;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+
+        /* إطار نافذة نظام التشغيل */
+        .os-window {
+            width: 100%;
+            max-width: 750px;
+            height: 500px;
+            background-color: #010409;
+            border: 1px solid #30363d;
+            border-radius: 10px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* شريط العنوان العلوي */
+        .title-bar {
+            background-color: #161b22;
+            padding: 10px 16px;
+            border-bottom: 1px solid #30363d;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            direction: ltr;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .dot.red { background-color: #ff5f56; }
+        .dot.yellow { background-color: #ffbd2e; }
+        .dot.green { background-color: #27c93f; }
+
+        .title-text {
+            color: #8b949e;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        /* شاشة الطرفية (Terminal) */
+        .terminal-screen {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            direction: ltr;
+            text-align: left;
+            font-size: 15px;
+            line-height: 1.6;
+            cursor: text;
+        }
+
+        .line {
+            margin-bottom: 4px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .text-green { color: #3fb950; }
+        .text-cyan { color: #58a6ff; }
+        .text-yellow { color: #d29922; }
+        .text-red { color: #f85149; }
+        .text-muted { color: #8b949e; }
+
+        /* سطر إدخال الأوامر */
+        .input-line {
+            display: flex;
+            align-items: center;
+            margin-top: 4px;
+        }
+
+        .prompt {
+            color: #3fb950;
+            font-weight: bold;
+            margin-right: 8px;
+            user-select: none;
+        }
+
+        #cmd-input {
+            background: transparent;
+            border: none;
+            color: #f0f6fc;
+            font-family: inherit;
+            font-size: 15px;
+            flex: 1;
+            outline: none;
+        }
+
+        /* شريط اختصارات الأوامر السريعة بالأسفل */
+        .quick-bar {
+            background-color: #161b22;
+            border-top: 1px solid #30363d;
+            padding: 8px 16px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            direction: ltr;
+        }
+
+        .cmd-btn {
+            background-color: #21262d;
+            color: #c9d1d9;
+            border: 1px solid #30363d;
+            border-radius: 5px;
+            padding: 4px 10px;
+            font-family: inherit;
+            font-size: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .cmd-btn:hover {
+            background-color: #30363d;
+            color: #58a6ff;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="os-window">
+        <!-- شريط العنوان -->
+        <div class="title-bar">
+            <div class="window-controls">
+                <span class="dot red"></span>
+                <span class="dot yellow"></span>
+                <span class="dot green"></span>
+            </div>
+            <div class="title-text">MiniOS Kernel v1.0 (x86_64)</div>
+            <div style="width: 44px;"></div>
+        </div>
+
+        <!-- شاشة العرض -->
+        <div class="terminal-screen" id="terminal" onclick="focusInput()">
+            <div id="output"></div>
+            <div class="input-line">
+                <span class="prompt">root@minios:~#</span>
+                <input type="text" id="cmd-input" autocomplete="off" autofocus spellcheck="false" placeholder="اكتب help أو اختر أمراً من الأسفل...">
+            </div>
+        </div>
+
+        <!-- أزرار أوامر سريعة للتجربة المباشرة -->
+        <div class="quick-bar">
+            <span class="text-muted" style="font-size: 12px; align-self: center;">أوامر سريعة:</span>
+            <button class="cmd-btn" onclick="runQuickCmd('help')">help</button>
+            <button class="cmd-btn" onclick="runQuickCmd('info')">info</button>
+            <button class="cmd-btn" onclick="runQuickCmd('time')">time</button>
+            <button class="cmd-btn" onclick="runQuickCmd('ls')">ls</button>
+            <button class="cmd-btn" onclick="runQuickCmd('clear')">clear</button>
+        </div>
+    </div>
+
+    <script>
+        const outputEl = document.getElementById('output');
+        const inputEl = document.getElementById('cmd-input');
+        const terminalEl = document.getElementById('terminal');
+
+        // نظام ملفات افتراضي بسيط في الذاكرة
+        const virtualFiles = {
+            'readme.txt': 'Welcome to MiniOS! This is a simple single-file OS simulation ready for GitHub.',
+            'kernel.c': 'void kernel_main(void) { terminal_write("Hello World!"); }',
+            'notes.txt': 'Memory: 64MB OK | CPU: x86 Protected Mode'
+        };
+
+        // طباعة سطر في الشاشة
+        function printLine(text, className = '') {
+            const div = document.createElement('div');
+            div.className = 'line ' + className;
+            div.textContent = text;
+            outputEl.appendChild(div);
+            terminalEl.scrollTop = terminalEl.scrollHeight;
+        }
+
+        // رسالة الإقلاع الأولية
+        function bootSequence() {
+            outputEl.innerHTML = '';
+            printLine('Booting MiniOS v1.0...', 'text-muted');
+            printLine('[OK] VGA Text Mode (80x25) initialized.', 'text-green');
+            printLine('[OK] Keyboard driver loaded.', 'text-green');
+            printLine('--------------------------------------------------', 'text-muted');
+            printLine('Welcome to MiniOS! Type "help" to see available commands.', 'text-cyan');
+            printLine('');
+        }
+
+        // معالجة الأوامر المدخلة
+        function executeCommand(rawCmd) {
+            const cmd = rawCmd.trim();
+            printLine('root@minios:~# ' + cmd, 'text-green');
+
+            if (!cmd) return;
+
+            const parts = cmd.split(' ');
+            const baseCmd = parts[0].toLowerCase();
+            const arg = parts.slice(1).join(' ');
+
+            switch (baseCmd) {
+                case 'help':
+                    printLine('Available commands:', 'text-yellow');
+                    printLine('  help          - Show this help message');
+                    printLine('  info          - Display system & kernel info');
+                    printLine('  time          - Show current system date and time');
+                    printLine('  ls            - List files in memory');
+                    printLine('  cat [file]    - Read file content (e.g. cat readme.txt)');
+                    printLine('  echo [text]   - Print text on screen');
+                    printLine('  clear         - Clear the terminal screen');
+                    printLine('  reboot        - Restart MiniOS');
+                    break;
+
+                case 'info':
+                    printLine('OS Name   : MiniOS (Single-File Edition)', 'text-cyan');
+                    printLine('Kernel    : 1.0.0-minimal');
+                    printLine('Arch      : x86_64');
+                    printLine('Memory    : 16 KB / 64 MB Used');
+                    break;
+
+                case 'time':
+                    printLine('System Time: ' + new Date().toLocaleString(), 'text-cyan');
+                    break;
+
+                case 'ls':
+                    printLine(Object.keys(virtualFiles).join('    '), 'text-cyan');
+                    break;
+
+                case 'cat':
+                    if (!arg) {
+                        printLine('Usage: cat <filename>', 'text-yellow');
+                    } else if (virtualFiles[arg]) {
+                        printLine(virtualFiles[arg]);
+                    } else {
+                        printLine(`Error: File '${arg}' not found.`, 'text-red');
+                    }
+                    break;
+
+                case 'echo':
+                    printLine(arg);
+                    break;
+
+                case 'clear':
+                    outputEl.innerHTML = '';
+                    break;
+
+                case 'reboot':
+                    bootSequence();
+                    break;
+
+                default:
+                    printLine(`Command not found: '${baseCmd}'. Type 'help' for commands.`, 'text-red');
+            }
+        }
+
+        // الاستماع لزر Enter
+        inputEl.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                executeCommand(this.value);
+                this.value = '';
+            }
+        });
+
+        // تشغيل أمر من الأزرار السريعة
+        function runQuickCmd(cmd) {
+            executeCommand(cmd);
+            inputEl.focus();
+        }
+
+        function focusInput() {
+            inputEl.focus();
+        }
+
+        // بدء التشغيل عند فتح الصفحة
+        bootSequence();
+    </script>
+</body>
+</html>
